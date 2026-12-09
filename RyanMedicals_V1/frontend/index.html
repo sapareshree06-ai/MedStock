@@ -15,7 +15,8 @@
 
 <header class="bar">
   <a class="brand" href="#" data-jump-view="overview">Ryan Medicals - <em>Medstock</em></a>
-  <nav class="nav" aria-label="Main">
+  <nav class="nav" id="mainNav" aria-label="Main">
+    <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
     <button class="nav-item is-active" data-view="overview">Overview</button>
     <button class="nav-item" data-view="counter">Counter</button>
     <button class="nav-item" data-view="inventory">Shelves<sup id="alertNavCount">0</sup></button>
@@ -44,6 +45,18 @@
         <button class="pill solid" data-jump-view="counter">Open the counter</button>
         <button class="pill ghost" data-jump-view="inventory">See alerts</button>
       </div>
+    </div>
+
+    <div class="glass risk-banner" id="overviewRiskBanner">
+      <div class="risk-banner-top">
+        <div>
+          <h2 class="risk-banner-title">Sell-through vs. expiry check</h2>
+          <p class="hint" id="overviewRiskHeadline">Checking whether current batches will sell before they expire…</p>
+        </div>
+        <button class="pill ghost" data-jump-view="inventory" data-jump-slide="1">Inspect batch risk</button>
+      </div>
+      <div class="risk-meter" id="overviewRiskMeter" aria-label="Shelf value health breakdown"></div>
+      <div class="risk-legend" id="overviewRiskLegend"></div>
     </div>
 
     <div class="split">
@@ -144,38 +157,276 @@
 
   <!-- SHELVES -->
   <section class="view" id="view-inventory">
-    <h1 class="title">Shelves and alerts</h1>
-    <div class="split">
-      <div>
-        <div class="head"><h2>Running low</h2><span class="count" id="lowStockCountPill">0</span></div>
-        <ul class="rows" id="lowStock"></ul>
-      </div>
-      <div>
-        <div class="head"><h2>Expiring within 90 days</h2><span class="count" id="nearExpiryCountPill">0</span></div>
-        <ul class="rows" id="nearExpiry"></ul>
+    <div class="shelves-header">
+      <h1 class="title">Shelves and alerts</h1>
+      <div class="shelves-view-toggle" id="shelvesToggle" data-panel="alerts" role="tablist" aria-label="Shelves sections">
+        <span class="shelves-toggle-indicator" aria-hidden="true"></span>
+        <button class="is-active" type="button" role="tab" aria-selected="true" data-panel="alerts">Alerts <sup id="shelvesAlertsBadge">0</sup></button>
+        <button type="button" role="tab" aria-selected="false" data-panel="risk">Sell-through <sup id="shelvesRiskBadge">0</sup></button>
+        <button type="button" role="tab" aria-selected="false" data-panel="batches">All batches <sup id="shelvesBatchesBadge">0</sup></button>
       </div>
     </div>
-    <div class="head sp"><h2>All batches</h2>
-      <input class="search" id="batchSearch" type="search" placeholder="Search batch or medicine">
+
+    <div class="shelves-stage" id="shelvesStage">
+      <!-- Panel 1: Running low & Expiring within 90 days -->
+      <div class="shelves-panel is-active" id="shelvesAlertsPanel">
+        <div class="split">
+          <div>
+            <div class="head"><h2>Running low</h2><span class="count" id="lowStockCountPill">0</span></div>
+            <ul class="rows" id="lowStock"></ul>
+          </div>
+          <div>
+            <div class="head"><h2>Expiring within 90 days</h2><span class="count" id="nearExpiryCountPill">0</span></div>
+            <ul class="rows" id="nearExpiry"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: Will it expire before it sells? -->
+      <div class="shelves-panel hidden" id="shelvesRiskPanel">
+        <div class="risk-hero glass">
+          <div class="risk-hero-top">
+            <div class="risk-hero-copy">
+              <div class="risk-title-row">
+                <h2>Will it expire before it sells?</h2>
+                <span class="risk-attention-pill" id="riskAttentionPill">0 need attention</span>
+              </div>
+              <p class="hint" id="riskHeroSummary">Based on recent sales pace and remaining shelf life.</p>
+            </div>
+          </div>
+          <div class="risk-kpis" id="riskKpis"></div>
+        </div>
+
+        <div class="risk-toolbar">
+          <div class="risk-pills" id="riskFilterPills" role="group" aria-label="Filter batches">
+            <button class="risk-pill is-active" type="button" data-risk-filter="ACTION">Batches needing attention</button>
+            <button class="risk-pill" type="button" data-risk-filter="ALL">All batches</button>
+            <button class="risk-pill" type="button" data-risk-filter="SAFE">Safe</button>
+          </div>
+          <label class="risk-window">
+            <select id="riskWindowSelect" aria-label="Sales pace window">
+              <option value="14">Last 14 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="60">Last 60 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="sell-cards" id="sellThroughCards"></div>
+      </div>
+
+      <!-- Panel 3: All batches -->
+      <div class="shelves-panel hidden" id="shelvesBatchesPanel">
+        <div class="head"><h2>All batches</h2>
+          <input class="search" id="batchSearch" type="search" placeholder="Search batch or medicine">
+        </div>
+        <div class="scroll"><table>
+          <thead><tr><th>Batch</th><th>Medicine</th><th>Expiry</th><th class="r">Units</th><th class="r">MRP</th></tr></thead>
+          <tbody id="batchTable"></tbody>
+        </table></div>
+      </div>
     </div>
-    <div class="scroll"><table>
-      <thead><tr><th>Batch</th><th>Medicine</th><th>Expiry</th><th class="r">Units</th><th class="r">MRP</th></tr></thead>
-      <tbody id="batchTable"></tbody>
-    </table></div>
   </section>
 
-  <!-- LEDGER -->
-  <section class="view" id="view-movements">
-    <h1 class="title">Stock ledger</h1>
-    <p class="hint">Every unit in and out, in order. Entries can't be edited.</p>
-    <div class="scroll"><table>
-      <thead><tr><th>When</th><th>Type</th><th>Batch</th><th class="r">Units</th><th>Note</th></tr></thead>
-      <tbody id="movementTable"></tbody>
-    </table></div>
-  </section>
+  
+<!-- LEDGER -->
+<section class="view" id="view-movements">
+  <h1 class="title">Stock ledger</h1>
+  <p class="hint">Every unit in and out, in order. Entries can't be edited.</p>
+
+  <div class="head sp">
+  <h2 id="movementViewTitle">All movements</h2>
+
+  <div class="movement-view-toggle" id="movementViewToggle"
+       data-view="table">
+
+    <span class="movement-toggle-indicator"></span>
+
+    <button type="button" data-mode="table"
+            class="is-active" aria-pressed="true">
+      <span>▤</span>
+      Ledger
+    </button>
+
+    <button type="button" data-mode="chart"
+            aria-pressed="false">
+      <span>▥</span>
+      Insights
+    </button>
+
+  </div>
+</div>
+
+  <!-- TABLE VIEW -->
+  <div id="movementTableView" class="movement-content">
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Type</th>
+            <th>Batch</th>
+            <th class="r">Units</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody id="movementTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CHART VIEW -->
+  <div id="movementChartView" class="hidden movement-content">
+
+  
+<div class="insight-controls">
+
+  <div class="insight-control-group date-control">
+    <div class="insight-control-heading">
+      <span class="control-icon">◷</span>
+      <div>
+        <strong>TIME WINDOW</strong>
+        <small>Choose a period</small>
+      </div>
+    </div>
+
+    <div class="segmented-filter date-segments" id="dateSegments">
+      <button type="button" data-range="7">7D</button>
+      <button type="button" data-range="30" class="is-active">30D</button>
+      <button type="button" data-range="90">90D</button>
+      <button type="button" data-range="all">ALL</button>
+    </div>
+
+    <select id="movementDateFilter" class="filter-source" aria-hidden="true" tabindex="-1">
+      <option value="7">Last 7 days</option>
+      <option value="30" selected>Last 30 days</option>
+      <option value="90">Last 90 days</option>
+      <option value="all">All time</option>
+    </select>
+  </div>
+
+  <div class="insight-control-group flow-control">
+    <div class="insight-control-heading">
+      <span class="control-icon">⇄</span>
+      <div>
+        <strong>STOCK FLOW</strong>
+        <small>Filter movements</small>
+      </div>
+    </div>
+
+    <div class="segmented-filter flow-segments" id="flowSegments">
+      <button type="button" data-flow="ALL" class="is-active">All</button>
+      <button type="button" data-flow="IN">
+        <i class="flow-dot in-dot"></i> In
+      </button>
+      <button type="button" data-flow="OUT">
+        <i class="flow-dot out-dot"></i> Out
+      </button>
+    </div>
+
+    <select id="movementTypeFilter" class="filter-source" aria-hidden="true" tabindex="-1">
+      <option value="ALL">All movements</option>
+      <option value="IN">Stock received</option>
+      <option value="OUT">Stock dispensed</option>
+    </select>
+  </div>
+
+</div>
+
+
+  
+<div class="movement-summary">
+
+  <div class="movement-stat received-stat">
+    <div class="metric-top">
+      <span class="metric-icon received-icon">↗</span>
+      <span class="metric-tag">INFLOW</span>
+    </div>
+    <span class="movement-stat-label">STOCK RECEIVED</span>
+    <div class="metric-value-line">
+      <strong id="totalStockIn">0</strong>
+      <span class="metric-unit">units</span>
+    </div>
+    <div class="metric-bottom">
+      <span class="metric-indicator"></span>
+      <span class="movement-stat-note">Units added to inventory</span>
+    </div>
+  </div>
+
+  <div class="movement-stat dispensed-stat">
+    <div class="metric-top">
+      <span class="metric-icon dispensed-icon">↙</span>
+      <span class="metric-tag">OUTFLOW</span>
+    </div>
+    <span class="movement-stat-label">STOCK DISPENSED</span>
+    <div class="metric-value-line">
+      <strong id="totalStockOut">0</strong>
+      <span class="metric-unit">units</span>
+    </div>
+    <div class="metric-bottom">
+      <span class="metric-indicator"></span>
+      <span class="movement-stat-note">Units issued from stock</span>
+    </div>
+  </div>
+
+  <div class="movement-stat net-stat" id="netMovementCard">
+    <div class="metric-top">
+      <span class="metric-icon net-icon" id="netMovementIcon">−</span>
+      <span class="metric-tag">NET BALANCE</span>
+    </div>
+    <span class="movement-stat-label">NET MOVEMENT</span>
+    <div class="metric-value-line">
+      <strong id="netStockMovement">0</strong>
+      <span class="metric-unit">units</span>
+    </div>
+    <div class="metric-bottom">
+      <span class="metric-indicator"></span>
+      <span id="netMovementNote" class="movement-stat-note">
+        Received minus dispensed
+      </span>
+    </div>
+  </div>
+
+</div>
+
+
+  <div class="glass movement-chart-card">
+    <div class="movement-chart-heading">
+      <div>
+        <h2>Stock movement over time</h2>
+        <p id="movementChartSubtitle" class="hint">
+          Daily stock received compared with stock dispensed.
+        </p>
+      </div>
+      <span class="movement-chart-unit">UNITS</span>
+    </div>
+
+    <div class="movement-legend">
+      <span><i class="legend-dot received-dot"></i> Stock received</span>
+      <span><i class="legend-dot dispensed-dot"></i> Stock dispensed</span>
+    </div>
+
+    <div class="movement-chart-container">
+      <canvas id="movementChart"></canvas>
+    </div>
+
+    <div id="movementChartEmpty" class="chart-empty hidden">
+      No movements found for the selected filters.
+    </div>
+  </div>
+
+  <p class="movement-chart-footnote">
+    Summary totals follow the selected date range. The movement type
+    filter changes which bars are displayed.
+  </p>
+</div>
+</section>
+
 
   <footer class="foot">Ryan Medicals · Inventory, under control.</footer>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="./app.js"></script>
 <script src="./spirit.js"></script>
 </body>
