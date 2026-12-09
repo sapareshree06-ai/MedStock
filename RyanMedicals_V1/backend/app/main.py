@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 
 from .database import Base, engine
-from .routers import medicines, stock, dashboard, reorder, analytics
+from .routers import medicines, stock, dashboard, reorder
 
 Base.metadata.create_all(bind=engine)
 
@@ -44,7 +44,6 @@ app.include_router(medicines.router)
 app.include_router(stock.router)
 app.include_router(dashboard.router)
 app.include_router(reorder.router)
-app.include_router(analytics.router)
 
 
 @app.get("/api/health")
