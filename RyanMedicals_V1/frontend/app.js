@@ -11,7 +11,7 @@ const state = {
   shelvesPanel: "alerts",
   activeView: "overview",
   riskFilter: "ACTION",
-  riskWindow: 30
+  riskWindow: 30,
 };
 
 let movementChart = null;
@@ -282,7 +282,6 @@ function renderMovements() {
   }
 }
 
-
 /* Stock movement chart */
 
 function getDailyMovementData() {
@@ -290,20 +289,18 @@ function getDailyMovementData() {
 
   for (const m of state.movements) {
     const date = new Date(m.timestamp);
-
     if (Number.isNaN(date.getTime())) continue;
 
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
-
     const key = `${year}-${month}-${day}`;
 
     if (!daily.has(key)) {
       daily.set(key, {
         date: new Date(year, date.getMonth(), date.getDate()),
         in: 0,
-        out: 0
+        out: 0,
       });
     }
 
@@ -311,17 +308,12 @@ function getDailyMovementData() {
     const type = String(m.movement_type).toUpperCase();
     const quantity = Number(m.quantity) || 0;
 
-    if (type === "IN") {
-      record.in += quantity;
-    } else if (type === "OUT") {
-      record.out += quantity;
-    }
+    if (type === "IN") record.in += quantity;
+    else if (type === "OUT") record.out += quantity;
   }
 
-  const records = [...daily.values()]
-    .sort((a, b) => a.date - b.date);
+  const records = [...daily.values()].sort((a, b) => a.date - b.date);
 
-  // Fill dates without movements with zero values.
   if (records.length > 1) {
     const filled = [];
     const current = new Date(records[0].date);
@@ -331,15 +323,14 @@ function getDailyMovementData() {
       const key = [
         current.getFullYear(),
         String(current.getMonth() + 1).padStart(2, "0"),
-        String(current.getDate()).padStart(2, "0")
+        String(current.getDate()).padStart(2, "0"),
       ].join("-");
 
       const record = daily.get(key);
-
       filled.push({
         date: new Date(current),
         in: record?.in ?? 0,
-        out: record?.out ?? 0
+        out: record?.out ?? 0,
       });
 
       current.setDate(current.getDate() + 1);
@@ -360,35 +351,27 @@ function getMovementReportData() {
     ? null
     : new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(range) + 1);
 
-  const filtered = state.movements.filter(m => {
+  const filtered = state.movements.filter((m) => {
     const date = new Date(m.timestamp);
-
     if (Number.isNaN(date.getTime())) return false;
     if (startDate && date < startDate) return false;
-
     return date <= now;
   });
 
-  // Summary totals use the selected date range, regardless of chart type.
   let totalIn = 0;
   let totalOut = 0;
 
   for (const m of filtered) {
     const quantity = Number(m.quantity) || 0;
     const type = String(m.movement_type).toUpperCase();
-
     if (type === "IN") totalIn += quantity;
     if (type === "OUT") totalOut += quantity;
   }
 
-  // Chart bars additionally follow the movement type filter.
   const chartMovements = typeFilter === "ALL"
     ? filtered
-    : filtered.filter(m =>
-        String(m.movement_type).toUpperCase() === typeFilter
-      );
+    : filtered.filter((m) => String(m.movement_type).toUpperCase() === typeFilter);
 
-  // Choose a readable grouping based on the selected period.
   const grouping = range === "all"
     ? "month"
     : Number(range) === 90
@@ -399,11 +382,7 @@ function getMovementReportData() {
 
   for (const m of chartMovements) {
     const date = new Date(m.timestamp);
-    let groupDate = new Date(
-      date.getFullYear(),
-      date.getMonth(),
-      date.getDate()
-    );
+    const groupDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
     if (grouping === "week") {
       const day = groupDate.getDay();
@@ -415,15 +394,11 @@ function getMovementReportData() {
     const key = [
       groupDate.getFullYear(),
       String(groupDate.getMonth() + 1).padStart(2, "0"),
-      String(groupDate.getDate()).padStart(2, "0")
+      String(groupDate.getDate()).padStart(2, "0"),
     ].join("-");
 
     if (!groups.has(key)) {
-      groups.set(key, {
-        date: groupDate,
-        in: 0,
-        out: 0
-      });
+      groups.set(key, { date: groupDate, in: 0, out: 0 });
     }
 
     const record = groups.get(key);
@@ -434,9 +409,7 @@ function getMovementReportData() {
     if (type === "OUT") record.out += quantity;
   }
 
-  const records = [...groups.values()].sort(
-    (a, b) => a.date - b.date
-  );
+  const records = [...groups.values()].sort((a, b) => a.date - b.date);
 
   return { records, totalIn, totalOut, grouping, typeFilter };
 }
@@ -449,47 +422,31 @@ function renderMovementChart() {
   const canvas = $("movementChart");
   const empty = $("movementChartEmpty");
 
-  const {
-    records,
-    totalIn,
-    totalOut,
-    grouping,
-    typeFilter
-  } = getMovementReportData();
-
+  const { records, totalIn, totalOut, grouping, typeFilter } = getMovementReportData();
   const net = totalIn - totalOut;
 
   $("totalStockIn").textContent = formatUnits(totalIn);
   $("totalStockOut").textContent = formatUnits(totalOut);
+  $("netStockMovement").textContent = `${net > 0 ? "+" : ""}${formatUnits(net)}`;
 
-  $("netStockMovement").textContent =
-    `${net > 0 ? "+" : ""}${formatUnits(net)}`;
+  const netCard = $("netMovementCard");
+  const netIcon = $("netMovementIcon");
 
-  $("netMovementNote").textContent =
-    net > 0 ? "More stock received" :
-    net < 0 ? "More stock dispensed" :
-    "Received and dispensed are equal";
+  netCard.classList.remove("is-positive", "is-negative", "is-neutral");
 
-
-
-const netCard = $("netMovementCard");
-const netIcon = $("netMovementIcon");
-
-netCard.classList.remove("is-positive", "is-negative", "is-neutral");
-
-if (net > 0) {
-  netCard.classList.add("is-positive");
-  netIcon.textContent = "↗";
-  $("netMovementNote").textContent = "More stock received";
-} else if (net < 0) {
-  netCard.classList.add("is-negative");
-  netIcon.textContent = "↘";
-  $("netMovementNote").textContent = "More stock dispensed";
-} else {
-  netCard.classList.add("is-neutral");
-  netIcon.textContent = "−";
-  $("netMovementNote").textContent = "Stock movement balanced";
-}
+  if (net > 0) {
+    netCard.classList.add("is-positive");
+    netIcon.textContent = "↗";
+    $("netMovementNote").textContent = "More stock received";
+  } else if (net < 0) {
+    netCard.classList.add("is-negative");
+    netIcon.textContent = "↘";
+    $("netMovementNote").textContent = "More stock dispensed";
+  } else {
+    netCard.classList.add("is-neutral");
+    netIcon.textContent = "−";
+    $("netMovementNote").textContent = "Stock movement balanced";
+  }
 
   const subtitle = grouping === "day"
     ? "Daily stock received compared with stock dispensed."
@@ -504,7 +461,6 @@ if (net > 0) {
       movementChart.destroy();
       movementChart = null;
     }
-
     canvas.classList.add("hidden");
     empty.classList.remove("hidden");
     return;
@@ -520,65 +476,47 @@ if (net > 0) {
   canvas.classList.remove("hidden");
   empty.classList.add("hidden");
 
-  const labels = records.map(record => {
+  const labels = records.map((record) => {
     if (grouping === "month") {
-      return record.date.toLocaleDateString("en-IN", {
-        month: "short",
-        year: "numeric"
-      });
+      return record.date.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
     }
-
     if (grouping === "week") {
       const end = new Date(record.date);
       end.setDate(end.getDate() + 6);
-
-      const startText = record.date.toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short"
-      });
-
-      const endText = end.toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short"
-      });
-
+      const startText = record.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+      const endText = end.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
       return `${startText} – ${endText}`;
     }
-
-    return record.date.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short"
-    });
+    return record.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   });
 
   const receivedColor = "#16845b";
   const dispensedColor = "#d95745";
-
   const datasets = [];
 
   if (typeFilter === "ALL" || typeFilter === "IN") {
     datasets.push({
       label: "Stock received",
-      data: records.map(r => r.in),
+      data: records.map((r) => r.in),
       backgroundColor: receivedColor,
       borderColor: receivedColor,
       borderWidth: 1,
       borderRadius: 5,
       borderSkipped: false,
-      maxBarThickness: 34
+      maxBarThickness: 34,
     });
   }
 
   if (typeFilter === "ALL" || typeFilter === "OUT") {
     datasets.push({
       label: "Stock dispensed",
-      data: records.map(r => r.out),
+      data: records.map((r) => r.out),
       backgroundColor: dispensedColor,
       borderColor: dispensedColor,
       borderWidth: 1,
       borderRadius: 5,
       borderSkipped: false,
-      maxBarThickness: 34
+      maxBarThickness: 34,
     });
   }
 
@@ -589,104 +527,59 @@ if (net > 0) {
 
   movementChart = new Chart(canvas, {
     type: "bar",
-
-    data: {
-      labels,
-      datasets
-    },
-
+    data: { labels, datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-
-      interaction: {
-        mode: "index",
-        intersect: false
-      },
-
+      interaction: { mode: "index", intersect: false },
       plugins: {
-        legend: {
-          display: false
-        },
-
+        legend: { display: false },
         tooltip: {
           backgroundColor: "#173b32",
           titleColor: "#ffffff",
           bodyColor: "#ffffff",
           padding: 14,
           cornerRadius: 9,
-
           callbacks: {
-            label: context =>
-              `${context.dataset.label}: ${formatUnits(context.parsed.y)} units`
-          }
-        }
+            label: (context) => `${context.dataset.label}: ${formatUnits(context.parsed.y)} units`,
+          },
+        },
       },
-
       scales: {
         x: {
-          grid: {
-            display: false
-          },
+          grid: { display: false },
           ticks: {
             color: "#4c6660",
             maxRotation: 0,
             autoSkip: true,
             maxTicksLimit: 10,
-            font: {
-              family: "Hanken Grotesk",
-              size: 11,
-              weight: "600"
-            }
+            font: { family: "Hanken Grotesk", size: 11, weight: "600" },
           },
-          border: {
-            display: false
-          }
+          border: { display: false },
         },
-
         y: {
           beginAtZero: true,
           grace: "8%",
-
           ticks: {
             precision: 0,
             color: "#4c6660",
             padding: 10,
-            font: {
-              family: "Hanken Grotesk",
-              size: 11
-            },
-            callback: value => formatUnits(value)
+            font: { family: "Hanken Grotesk", size: 11 },
+            callback: (value) => formatUnits(value),
           },
-
           title: {
             display: true,
             text: "Quantity (units)",
             color: "#4c6660",
-            font: {
-              family: "Hanken Grotesk",
-              size: 12,
-              weight: "600"
-            }
+            font: { family: "Hanken Grotesk", size: 12, weight: "600" },
           },
-
-          grid: {
-            color: "rgba(18, 48, 43, 0.10)"
-          },
-
-          border: {
-            display: false
-          }
-        }
-      }
-    }
+          grid: { color: "rgba(18, 48, 43, 0.10)" },
+          border: { display: false },
+        },
+      },
+    },
   });
 }
-
-function formatUnits(value) {
-  return Number(value).toLocaleString("en-IN");
-}
-
 
 function renderReceipt(headline, chips, raw) {
   $("receiptHeadline").textContent = headline;
@@ -694,6 +587,189 @@ function renderReceipt(headline, chips, raw) {
   box.innerHTML = "";
   chips.forEach((c) => box.append(el("span", "", c)));
   $("result").textContent = typeof raw === "string" ? raw : JSON.stringify(raw, null, 2);
+}
+
+/* Invoice OCR & Bulk Stock-In */
+const stagedInvoice = {
+  invoiceNumber: "",
+  matchedSupplierId: null,
+  rows: [],
+  extracting: false,
+  submitting: false,
+};
+
+let ocrTimerId = null;
+let ocrStartedAt = 0;
+
+function setExtractionVisualState(active) {
+  document.body.classList.toggle("is-ocr-loading", Boolean(active));
+  window.SpiritSnake?.setLoading?.(Boolean(active));
+}
+
+function setOcrStatus(msg, isBusy = false) {
+  const box = $("invoiceOcrStatus");
+  if (!box) return;
+  box.textContent = msg;
+  box.style.opacity = isBusy ? "1" : "0.85";
+}
+
+function startOcrTimer(label = "Extracting invoice items with Gemini") {
+  stopOcrTimer();
+  ocrStartedAt = Date.now();
+  setOcrStatus(`⏳ ${label}... (0s)`, true);
+  ocrTimerId = setInterval(() => {
+    const secs = Math.floor((Date.now() - ocrStartedAt) / 1000);
+    setOcrStatus(`⏳ ${label}... (${secs}s)`, true);
+  }, 1000);
+}
+
+function stopOcrTimer() {
+  if (ocrTimerId !== null) {
+    clearInterval(ocrTimerId);
+    ocrTimerId = null;
+  }
+}
+
+function todayIsoDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function renderInvoiceStage() {
+  const tbody = $("invoiceStageBody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  const invInput = $("stagedInvoiceNumber");
+  if (invInput && document.activeElement !== invInput) {
+    invInput.value = stagedInvoice.invoiceNumber;
+  }
+
+  const extractBtn = $("extractInvoiceBtn");
+  if (extractBtn) {
+    extractBtn.disabled = stagedInvoice.extracting || stagedInvoice.submitting;
+    extractBtn.textContent = stagedInvoice.extracting ? "Extracting..." : "Extract items";
+  }
+
+  const commitBtn = $("commitBulkStockBtn");
+  if (commitBtn) {
+    commitBtn.disabled = stagedInvoice.submitting || stagedInvoice.extracting || !stagedInvoice.rows.length;
+    commitBtn.textContent = stagedInvoice.submitting ? "Posting..." : "Confirm & post bulk stock-in";
+  }
+
+  if (!stagedInvoice.rows.length) {
+    return emptyRow(tbody, 6, "No staged invoice items yet. Upload an invoice or click + Add row.");
+  }
+
+  const today = todayIsoDate();
+
+  stagedInvoice.rows.forEach((r, idx) => {
+    const tr = el("tr");
+
+    const tdMed = el("td");
+    const sel = document.createElement("select");
+    sel.append(new Option("New medicine (enter name below)", ""));
+    state.medicines.forEach((m) => {
+      sel.append(new Option(`${m.name} (#${m.id})`, String(m.id)));
+    });
+    sel.value = r.medicine_id ? String(r.medicine_id) : "";
+
+    const newMedInp = document.createElement("input");
+    newMedInp.type = "text";
+    newMedInp.placeholder = "New medicine name";
+    newMedInp.style.marginTop = "6px";
+    if (r.medicine_name === undefined) {
+      r.medicine_name = r.medicine_id ? "" : (r.raw_name || "");
+    }
+    newMedInp.value = r.medicine_name;
+    newMedInp.style.display = r.medicine_id ? "none" : "block";
+
+    sel.addEventListener("change", (e) => {
+      const selectedId = e.target.value ? Number(e.target.value) : "";
+      stagedInvoice.rows[idx].medicine_id = selectedId;
+      if (selectedId) {
+        stagedInvoice.rows[idx].medicine_name = "";
+        newMedInp.style.display = "none";
+      } else {
+        stagedInvoice.rows[idx].medicine_name = newMedInp.value || r.raw_name || "";
+        newMedInp.value = stagedInvoice.rows[idx].medicine_name;
+        newMedInp.style.display = "block";
+      }
+    });
+
+    newMedInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].medicine_name = e.target.value;
+    });
+
+    tdMed.append(sel, newMedInp);
+    if (r.raw_name) {
+      tdMed.append(el("span", "sub", `OCR: ${r.raw_name}`));
+    }
+
+    const tdBatch = el("td");
+    const batchInp = document.createElement("input");
+    batchInp.type = "text";
+    batchInp.placeholder = "Batch #";
+    batchInp.value = r.batch_number || "";
+    batchInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].batch_number = e.target.value;
+    });
+    tdBatch.append(batchInp);
+
+    const tdQty = el("td", "r");
+    const qtyInp = document.createElement("input");
+    qtyInp.type = "number";
+    qtyInp.min = "1";
+    qtyInp.step = "1";
+    qtyInp.value = String(r.quantity ?? 1);
+    qtyInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].quantity = e.target.value;
+    });
+    tdQty.append(qtyInp);
+
+    const tdCost = el("td", "r");
+    const costInp = document.createElement("input");
+    costInp.type = "number";
+    costInp.min = "0";
+    costInp.step = "0.01";
+    costInp.value = String(r.unit_cost ?? 0);
+    costInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].unit_cost = e.target.value;
+    });
+    tdCost.append(costInp);
+
+    const tdExp = el("td");
+    const expInp = document.createElement("input");
+    expInp.type = "date";
+    expInp.value = r.expiry_date || "";
+    const validExp = Boolean(r.expiry_date) && r.expiry_date > today;
+    if (!validExp) {
+      expInp.style.outline = "2px solid #d97706";
+    }
+    expInp.addEventListener("change", (e) => {
+      stagedInvoice.rows[idx].expiry_date = e.target.value;
+      renderInvoiceStage();
+    });
+    tdExp.append(expInp);
+    if (!validExp) {
+      tdExp.append(el("span", "sub", "Enter future expiry"));
+    }
+
+    const tdAct = el("td");
+    const remBtn = el("button", "link", "Remove");
+    remBtn.type = "button";
+    remBtn.addEventListener("click", () => {
+      stagedInvoice.rows.splice(idx, 1);
+      renderInvoiceStage();
+    });
+    tdAct.append(remBtn);
+
+    tr.append(tdMed, tdBatch, tdQty, tdCost, tdExp, tdAct);
+    tbody.append(tr);
+  });
 }
 
 async function syncWorkspace() {
@@ -708,8 +784,12 @@ async function syncWorkspace() {
       fetchJSON(`/api/analytics/expiry-risk?window_days=${state.riskWindow}`),
     ]);
     Object.assign(state, {
-      medicines: medicines || [], batches: batches || [], lowStock: lowStock || [],
-      nearExpiry: nearExpiry || [], movements: movements || [], expiryRisk: expiryRisk || null,
+      medicines: medicines || [],
+      batches: batches || [],
+      lowStock: lowStock || [],
+      nearExpiry: nearExpiry || [],
+      movements: movements || [],
+      expiryRisk: expiryRisk || null,
     });
 
     $("medicineCount").textContent = String(summary.medicine_count);
@@ -719,15 +799,17 @@ async function syncWorkspace() {
     $("expiryValue").textContent = rupee(summary.near_expiry_value);
 
     renderPickers();
-renderAlerts();
-renderActivity();
-renderBatches();
-renderMovements();
-renderExpiryRisk();
+    renderInvoiceStage();
+    renderAlerts();
+    renderActivity();
+    renderBatches();
+    renderMovements();
+    renderExpiryRisk();
 
-if (state.movementView === "chart") {
-  renderMovementChart();
-}
+    if (state.movementView === "chart") {
+      renderMovementChart();
+    }
+
     setApiStatus("is-online", "Connected");
     hideToast();
   } catch (err) {
@@ -806,6 +888,156 @@ $("stockInForm").addEventListener("submit", async (e) => {
   }
 });
 
+$("stagedInvoiceNumber")?.addEventListener("input", (e) => {
+  stagedInvoice.invoiceNumber = e.target.value;
+});
+
+$("addStageRowBtn")?.addEventListener("click", () => {
+  stagedInvoice.rows.push({
+    raw_name: "",
+    medicine_id: "",
+    medicine_name: "",
+    batch_number: "",
+    quantity: 1,
+    unit_cost: 0,
+    expiry_date: "",
+  });
+  renderInvoiceStage();
+});
+
+$("clearStageBtn")?.addEventListener("click", () => {
+  stopOcrTimer();
+  setExtractionVisualState(false);
+  stagedInvoice.invoiceNumber = "";
+  stagedInvoice.matchedSupplierId = null;
+  stagedInvoice.rows = [];
+  if ($("invoiceFileInput")) $("invoiceFileInput").value = "";
+  setOcrStatus("");
+  renderInvoiceStage();
+});
+
+$("extractInvoiceBtn")?.addEventListener("click", async () => {
+  const file = $("invoiceFileInput")?.files?.[0];
+  if (!file) {
+    showToast("err", "Choose an invoice image or PDF first.");
+    setOcrStatus("Select a JPG, PNG, WEBP, or PDF invoice first.");
+    return;
+  }
+
+  stagedInvoice.extracting = true;
+  renderInvoiceStage();
+  startOcrTimer(`Extracting ${file.name} with Gemini`);
+  setExtractionVisualState(true);
+  showToast("ok", `Extracting ${file.name}...`);
+
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    const data = await fetchJSON("/api/stock/extract-invoice", { method: "POST", body: fd });
+
+    stagedInvoice.invoiceNumber = data.invoice_number || stagedInvoice.invoiceNumber || "";
+    stagedInvoice.matchedSupplierId = data.matched_supplier_id ?? null;
+    stagedInvoice.rows = (data.items || []).map((item) => ({
+      raw_name: item.raw_name || "",
+      medicine_id: item.matched_medicine_id ?? "",
+      medicine_name: item.matched_medicine_id ? "" : (item.raw_name || ""),
+      batch_number: item.batch_number || "",
+      quantity: item.quantity ?? 1,
+      unit_cost: item.unit_cost ?? 0,
+      expiry_date: item.expiry_date || "",
+    }));
+
+    const elapsed = ((Date.now() - ocrStartedAt) / 1000).toFixed(1);
+    renderInvoiceStage();
+    setOcrStatus(`✓ Extracted ${stagedInvoice.rows.length} item(s) in ${elapsed}s. Fill batch & future expiry below.`, false);
+    renderReceipt(
+      `Extracted ${stagedInvoice.rows.length} item(s) from ${file.name}.`,
+      ["Verify medicines, batch numbers, and future expiry dates before posting."],
+      data
+    );
+    showToast("ok", `Extracted ${stagedInvoice.rows.length} invoice items.`);
+  } catch (err) {
+    const elapsed = ocrStartedAt ? ((Date.now() - ocrStartedAt) / 1000).toFixed(1) : "0.0";
+    setOcrStatus(`✕ Extraction failed after ${elapsed}s: ${err.message}`, false);
+    renderReceipt("Invoice extraction failed.", [err.message], err.message);
+    showToast("err", err.message);
+  } finally {
+    stopOcrTimer();
+    setExtractionVisualState(false);
+    stagedInvoice.extracting = false;
+    renderInvoiceStage();
+  }
+});
+
+$("commitBulkStockBtn")?.addEventListener("click", async () => {
+  const today = todayIsoDate();
+  const rows = [];
+
+  for (let i = 0; i < stagedInvoice.rows.length; i++) {
+    const r = stagedInvoice.rows[i];
+    const medId = r.medicine_id ? Number(r.medicine_id) : null;
+    const newMedName = String(r.medicine_name ?? (!medId ? r.raw_name : "") ?? "").trim();
+    const batchNumber = String(r.batch_number || "").trim();
+    const quantity = Number(r.quantity);
+    const unitCost = Number(r.unit_cost ?? 0);
+    const expiryDate = String(r.expiry_date || "").trim();
+
+    if (!medId && !newMedName) {
+      return showToast("err", `Row ${i + 1}: Choose an existing medicine or enter a new medicine name.`);
+    }
+    if (!batchNumber) return showToast("err", `Row ${i + 1}: Enter a batch number.`);
+    if (!Number.isFinite(quantity) || quantity <= 0) return showToast("err", `Row ${i + 1}: Quantity must be > 0.`);
+    if (!expiryDate || expiryDate <= today) return showToast("err", `Row ${i + 1}: Expiry date must be in the future.`);
+
+    rows.push({
+      medicine_id: medId,
+      medicine_name: medId ? null : newMedName,
+      batch_number: batchNumber,
+      expiry_date: expiryDate,
+      quantity,
+      unit_cost: Number.isFinite(unitCost) && unitCost >= 0 ? unitCost : 0,
+      supplier_id: stagedInvoice.matchedSupplierId,
+    });
+  }
+
+  if (!rows.length) {
+    showToast("err", "Add at least one row to post.");
+    return;
+  }
+
+  stagedInvoice.submitting = true;
+  renderInvoiceStage();
+  startOcrTimer("Posting bulk stock-in");
+
+  try {
+    const invNo = (stagedInvoice.invoiceNumber || "").trim() || null;
+    const data = await postJSON("/api/stock/in-bulk", { invoice_number: invNo, rows });
+    const elapsed = ((Date.now() - ocrStartedAt) / 1000).toFixed(1);
+    setOcrStatus(`✓ Posted ${data.posted_items ?? rows.length} row(s) in ${elapsed}s.`, false);
+    renderReceipt(
+      `Committed ${data.posted_items ?? rows.length} invoice row(s) atomically.`,
+      [invNo ? `Invoice: ${invNo}` : "Bulk stock-in"],
+      data
+    );
+    showToast("ok", `Posted ${data.posted_items ?? rows.length} invoice item(s).`);
+
+    stagedInvoice.invoiceNumber = "";
+    stagedInvoice.matchedSupplierId = null;
+    stagedInvoice.rows = [];
+    if ($("invoiceFileInput")) $("invoiceFileInput").value = "";
+    renderInvoiceStage();
+    await syncWorkspace();
+  } catch (err) {
+    setOcrStatus(`✕ Bulk stock-in failed: ${err.message}`, false);
+    renderReceipt("Bulk stock-in failed.", [err.message], err.message);
+    showToast("err", err.message);
+  } finally {
+    stopOcrTimer();
+    stagedInvoice.submitting = false;
+    renderInvoiceStage();
+  }
+});
+
 $("batchSearch").addEventListener("input", (e) => { state.batchFilter = e.target.value; renderBatches(); });
 $("toggleRawBtn").addEventListener("click", () => {
   const hidden = $("result").classList.toggle("hidden");
@@ -824,14 +1056,6 @@ $("movementTypeFilter").addEventListener("change", () => {
   }
 });
 
-
-/* Ledger table <-> chart toggle */
-
-/* =========================================
-   ANIMATED LEDGER <-> INSIGHTS TOGGLE
-========================================= */
-
-
 /* =========================================
    CUSTOM INSIGHTS FILTERS
 ========================================= */
@@ -840,13 +1064,12 @@ function connectSegmentedFilter(containerId, buttonAttribute, selectId) {
   const container = $(containerId);
   const source = $(selectId);
 
-  container.querySelectorAll("button").forEach(button => {
+  container.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => {
       const value = button.dataset[buttonAttribute];
-
       if (source.value === value) return;
 
-      container.querySelectorAll("button").forEach(btn => {
+      container.querySelectorAll("button").forEach((btn) => {
         btn.classList.toggle("is-active", btn === button);
       });
 
@@ -856,18 +1079,8 @@ function connectSegmentedFilter(containerId, buttonAttribute, selectId) {
   });
 }
 
-connectSegmentedFilter(
-  "dateSegments",
-  "range",
-  "movementDateFilter"
-);
-
-connectSegmentedFilter(
-  "flowSegments",
-  "flow",
-  "movementTypeFilter"
-);
-
+connectSegmentedFilter("dateSegments", "range", "movementDateFilter");
+connectSegmentedFilter("flowSegments", "flow", "movementTypeFilter");
 
 /* =========================================
    LEDGER <-> INSIGHTS TRANSITION
@@ -876,10 +1089,9 @@ connectSegmentedFilter(
 const movementToggle = $("movementViewToggle");
 let movementTransitioning = false;
 
-movementToggle.querySelectorAll("button").forEach(button => {
+movementToggle.querySelectorAll("button").forEach((button) => {
   button.addEventListener("click", () => {
     const nextView = button.dataset.mode;
-
     if (nextView === state.movementView || movementTransitioning) return;
 
     movementTransitioning = true;
@@ -892,24 +1104,21 @@ movementToggle.querySelectorAll("button").forEach(button => {
       ? $("movementTableView")
       : $("movementChartView");
 
-    // Move the active toggle indicator and send the serpent darting across.
     movementToggle.dataset.view = nextView;
     window.spiritAnimal?.dashToElement(button, nextView === "chart" ? 148 : 168);
 
-    movementToggle.querySelectorAll("button").forEach(btn => {
+    movementToggle.querySelectorAll("button").forEach((btn) => {
       const active = btn.dataset.mode === nextView;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
 
-    // Fold away the current view.
     oldView.classList.add("is-leaving");
 
     setTimeout(() => {
       oldView.classList.add("hidden");
       oldView.classList.remove("is-leaving");
 
-      // Reveal the next view.
       newView.classList.remove("hidden");
       newView.classList.add("is-entering");
 
@@ -920,7 +1129,6 @@ movementToggle.querySelectorAll("button").forEach(button => {
 
       if (nextView === "chart") {
         renderMovementChart();
-
         requestAnimationFrame(() => {
           movementChart?.resize();
         });
@@ -930,11 +1138,9 @@ movementToggle.querySelectorAll("button").forEach(button => {
         newView.classList.remove("is-entering");
         movementTransitioning = false;
       }, 600);
-
     }, 240);
   });
 });
-
 
 $("refreshBtn").addEventListener("click", syncWorkspace);
 
@@ -1283,4 +1489,5 @@ window.addEventListener("resize", () => {
 
 positionNavIndicator("overview");
 $("todayLabel").textContent = fmtDate();
+renderInvoiceStage();
 syncWorkspace();

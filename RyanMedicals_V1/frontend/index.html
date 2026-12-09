@@ -106,7 +106,48 @@
       </form>
     </div>
 
-    <div class="receipt">
+    <div class="glass form" id="invoiceOcrPanel" style="margin-top:24px;">
+      <h2>Invoice OCR &amp; bulk stock-in</h2>
+      <p class="hint" style="margin-bottom:16px;">Upload an invoice image or PDF, select an existing medicine or enter a new one, verify batch &amp; expiry dates manually, then post.</p>
+      <div class="two">
+        <label>Invoice image / PDF
+          <input id="invoiceFileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+        </label>
+        <label>Invoice number
+          <input id="stagedInvoiceNumber" type="text" placeholder="Auto-filled or enter invoice #">
+        </label>
+      </div>
+      <div class="row-actions" style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px;">
+        <button class="pill solid" id="extractInvoiceBtn" type="button">Extract items</button>
+        <button class="pill ghost" id="addStageRowBtn" type="button">+ Add row</button>
+        <button class="pill ghost" id="clearStageBtn" type="button">Clear</button>
+      </div>
+      <p class="hint" id="invoiceOcrStatus" aria-live="polite" style="margin:0 0 14px;font-weight:500;"></p>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Medicine (existing or new)</th>
+              <th>Batch #</th>
+              <th class="r">Qty</th>
+              <th class="r">Unit cost</th>
+              <th>Expiry (manual)</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="invoiceStageBody">
+            <tr><td colspan="6" class="empty">No staged invoice items yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="row-actions" style="display:flex;justify-content:flex-end;margin-top:16px;">
+        <button class="pill ink" id="commitBulkStockBtn" type="button">Confirm &amp; post bulk stock-in</button>
+      </div>
+    </div>
+
+    <div class="receipt" style="margin-top:24px;">
       <div class="head"><h2>Last action</h2><button class="link" id="toggleRawBtn" type="button">Show API JSON</button></div>
       <p class="receipt-line" id="receiptHeadline">Nothing yet. Dispense or receive stock and the result appears here.</p>
       <div class="chips" id="receiptBreakdown"></div>

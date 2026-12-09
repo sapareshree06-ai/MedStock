@@ -109,6 +109,18 @@
     return { x: r.left + rr + Math.cos(a) * rr, y: r.top + rr + Math.sin(a) * rr };
   }
 
+  let loadingOrbit = false;
+  window.SpiritSnake = {
+    setLoading(active) {
+      loadingOrbit = Boolean(active);
+      document.body.classList.toggle("is-ocr-loading", loadingOrbit);
+      if (loadingOrbit) {
+        mouse.x = W * 0.5;
+        mouse.y = H * 0.45;
+      }
+    },
+  };
+
   const head = { x: W * 0.5, y: H * 0.5, vx: 0, vy: 0 };
   const pts = Array.from({ length: N }, (_, i) => ({ x: head.x - i * GAP, y: head.y }));
   const P = pts.map(() => ({ x: 0, y: 0 }));
@@ -180,7 +192,7 @@
       hoveredTarget = null;
     }
 
-    // Target priority: dash -> celebration -> button/card orbit (>5s rest) -> cursor -> idle figure-8
+    // Target priority: dash -> celebration -> loading/idle figure-8 -> button/card orbit (>5s rest) -> cursor
     let tx = mouse.x, ty = mouse.y;
     let isOrbiting = false;
     let orbitRect = null;
@@ -195,6 +207,13 @@
       const radius = 56 * Math.sin(celebrateT * Math.PI);
       tx += Math.cos(a) * radius;
       ty += Math.sin(a) * radius;
+    } else if (loadingOrbit || (!hoveredTarget && now - mouse.last > 2200)) {
+      const speedMul = loadingOrbit ? 1.25 : 1.0;
+      const radiusX = loadingOrbit ? Math.min(165, W * 0.22) : 130;
+      const radiusY = loadingOrbit ? 68 : 55;
+      tx += Math.cos(t * 0.8 * speedMul) * radiusX;
+      ty += Math.sin(t * 1.6 * speedMul) * radiusY;
+      baseHue += (162 - baseHue) * 0.04 * dt;
     } else if (hoveredTarget && now - mouse.last > 5000) {
       orbitRect = hoveredTarget.el.getBoundingClientRect();
       if (orbitRect.width > 0 && orbitRect.height > 0) {
@@ -212,10 +231,6 @@
       }
     } else {
       baseHue += (162 - baseHue) * 0.04 * dt;
-      if (now - mouse.last > 2200) {
-        tx += Math.cos(t * 0.8) * 130;
-        ty += Math.sin(t * 1.6) * 55;
-      }
     }
 
     // Spring towards target
@@ -326,3 +341,4 @@
   }
   requestAnimationFrame(frame);
 })();
+
