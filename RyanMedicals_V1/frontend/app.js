@@ -212,6 +212,189 @@ function renderReceipt(headline, chips, raw) {
   $("result").textContent = typeof raw === "string" ? raw : JSON.stringify(raw, null, 2);
 }
 
+/* Invoice OCR & Bulk Stock-In */
+const stagedInvoice = {
+  invoiceNumber: "",
+  matchedSupplierId: null,
+  rows: [],
+  extracting: false,
+  submitting: false,
+};
+
+let ocrTimerId = null;
+let ocrStartedAt = 0;
+
+function setExtractionVisualState(active) {
+  document.body.classList.toggle("is-ocr-loading", Boolean(active));
+  window.SpiritSnake?.setLoading?.(Boolean(active));
+}
+
+function setOcrStatus(msg, isBusy = false) {
+  const box = $("invoiceOcrStatus");
+  if (!box) return;
+  box.textContent = msg;
+  box.style.opacity = isBusy ? "1" : "0.85";
+}
+
+function startOcrTimer(label = "Extracting invoice items with Gemini") {
+  stopOcrTimer();
+  ocrStartedAt = Date.now();
+  setOcrStatus(`⏳ ${label}... (0s)`, true);
+  ocrTimerId = setInterval(() => {
+    const secs = Math.floor((Date.now() - ocrStartedAt) / 1000);
+    setOcrStatus(`⏳ ${label}... (${secs}s)`, true);
+  }, 1000);
+}
+
+function stopOcrTimer() {
+  if (ocrTimerId !== null) {
+    clearInterval(ocrTimerId);
+    ocrTimerId = null;
+  }
+}
+
+function todayIsoDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function renderInvoiceStage() {
+  const tbody = $("invoiceStageBody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  const invInput = $("stagedInvoiceNumber");
+  if (invInput && document.activeElement !== invInput) {
+    invInput.value = stagedInvoice.invoiceNumber;
+  }
+
+  const extractBtn = $("extractInvoiceBtn");
+  if (extractBtn) {
+    extractBtn.disabled = stagedInvoice.extracting || stagedInvoice.submitting;
+    extractBtn.textContent = stagedInvoice.extracting ? "Extracting..." : "Extract items";
+  }
+
+  const commitBtn = $("commitBulkStockBtn");
+  if (commitBtn) {
+    commitBtn.disabled = stagedInvoice.submitting || stagedInvoice.extracting || !stagedInvoice.rows.length;
+    commitBtn.textContent = stagedInvoice.submitting ? "Posting..." : "Confirm & post bulk stock-in";
+  }
+
+  if (!stagedInvoice.rows.length) {
+    return emptyRow(tbody, 6, "No staged invoice items yet. Upload an invoice or click + Add row.");
+  }
+
+  const today = todayIsoDate();
+
+  stagedInvoice.rows.forEach((r, idx) => {
+    const tr = el("tr");
+
+    const tdMed = el("td");
+    const sel = document.createElement("select");
+    sel.append(new Option("New medicine (enter name below)", ""));
+    state.medicines.forEach((m) => {
+      sel.append(new Option(`${m.name} (#${m.id})`, String(m.id)));
+    });
+    sel.value = r.medicine_id ? String(r.medicine_id) : "";
+
+    const newMedInp = document.createElement("input");
+    newMedInp.type = "text";
+    newMedInp.placeholder = "New medicine name";
+    newMedInp.style.marginTop = "6px";
+    if (r.medicine_name === undefined) {
+      r.medicine_name = r.medicine_id ? "" : (r.raw_name || "");
+    }
+    newMedInp.value = r.medicine_name;
+    newMedInp.style.display = r.medicine_id ? "none" : "block";
+
+    sel.addEventListener("change", (e) => {
+      const selectedId = e.target.value ? Number(e.target.value) : "";
+      stagedInvoice.rows[idx].medicine_id = selectedId;
+      if (selectedId) {
+        stagedInvoice.rows[idx].medicine_name = "";
+        newMedInp.style.display = "none";
+      } else {
+        stagedInvoice.rows[idx].medicine_name = newMedInp.value || r.raw_name || "";
+        newMedInp.value = stagedInvoice.rows[idx].medicine_name;
+        newMedInp.style.display = "block";
+      }
+    });
+
+    newMedInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].medicine_name = e.target.value;
+    });
+
+    tdMed.append(sel, newMedInp);
+    if (r.raw_name) {
+      tdMed.append(el("span", "sub", `OCR: ${r.raw_name}`));
+    }
+
+    const tdBatch = el("td");
+    const batchInp = document.createElement("input");
+    batchInp.type = "text";
+    batchInp.placeholder = "Batch #";
+    batchInp.value = r.batch_number || "";
+    batchInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].batch_number = e.target.value;
+    });
+    tdBatch.append(batchInp);
+
+    const tdQty = el("td", "r");
+    const qtyInp = document.createElement("input");
+    qtyInp.type = "number";
+    qtyInp.min = "1";
+    qtyInp.step = "1";
+    qtyInp.value = String(r.quantity ?? 1);
+    qtyInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].quantity = e.target.value;
+    });
+    tdQty.append(qtyInp);
+
+    const tdCost = el("td", "r");
+    const costInp = document.createElement("input");
+    costInp.type = "number";
+    costInp.min = "0";
+    costInp.step = "0.01";
+    costInp.value = String(r.unit_cost ?? 0);
+    costInp.addEventListener("input", (e) => {
+      stagedInvoice.rows[idx].unit_cost = e.target.value;
+    });
+    tdCost.append(costInp);
+
+    const tdExp = el("td");
+    const expInp = document.createElement("input");
+    expInp.type = "date";
+    expInp.value = r.expiry_date || "";
+    const validExp = Boolean(r.expiry_date) && r.expiry_date > today;
+    if (!validExp) {
+      expInp.style.outline = "2px solid #d97706";
+    }
+    expInp.addEventListener("change", (e) => {
+      stagedInvoice.rows[idx].expiry_date = e.target.value;
+      renderInvoiceStage();
+    });
+    tdExp.append(expInp);
+    if (!validExp) {
+      tdExp.append(el("span", "sub", "Enter future expiry"));
+    }
+
+    const tdAct = el("td");
+    const remBtn = el("button", "link", "Remove");
+    remBtn.type = "button";
+    remBtn.addEventListener("click", () => {
+      stagedInvoice.rows.splice(idx, 1);
+      renderInvoiceStage();
+    });
+    tdAct.append(remBtn);
+
+    tr.append(tdMed, tdBatch, tdQty, tdCost, tdExp, tdAct);
+    tbody.append(tr);
+  });
+}
+
 async function syncWorkspace() {
   try {
     const [summary, medicines, batches, lowStock, nearExpiry, movements] = await Promise.all([
@@ -233,7 +416,7 @@ async function syncWorkspace() {
     $("inventoryValue").textContent = rupee(summary.inventory_value);
     $("expiryValue").textContent = rupee(summary.near_expiry_value);
 
-    renderPickers(); renderAlerts(); renderActivity(); renderBatches(); renderMovements();
+    renderPickers(); renderInvoiceStage(); renderAlerts(); renderActivity(); renderBatches(); renderMovements();
     setApiStatus("is-online", "Connected");
     hideToast();
   } catch (err) {
@@ -303,6 +486,156 @@ $("stockInForm").addEventListener("submit", async (e) => {
   }
 });
 
+$("stagedInvoiceNumber")?.addEventListener("input", (e) => {
+  stagedInvoice.invoiceNumber = e.target.value;
+});
+
+$("addStageRowBtn")?.addEventListener("click", () => {
+  stagedInvoice.rows.push({
+    raw_name: "",
+    medicine_id: "",
+    medicine_name: "",
+    batch_number: "",
+    quantity: 1,
+    unit_cost: 0,
+    expiry_date: "",
+  });
+  renderInvoiceStage();
+});
+
+$("clearStageBtn")?.addEventListener("click", () => {
+  stopOcrTimer();
+  setExtractionVisualState(false);
+  stagedInvoice.invoiceNumber = "";
+  stagedInvoice.matchedSupplierId = null;
+  stagedInvoice.rows = [];
+  if ($("invoiceFileInput")) $("invoiceFileInput").value = "";
+  setOcrStatus("");
+  renderInvoiceStage();
+});
+
+$("extractInvoiceBtn")?.addEventListener("click", async () => {
+  const file = $("invoiceFileInput")?.files?.[0];
+  if (!file) {
+    showToast("err", "Choose an invoice image or PDF first.");
+    setOcrStatus("Select a JPG, PNG, WEBP, or PDF invoice first.");
+    return;
+  }
+
+  stagedInvoice.extracting = true;
+  renderInvoiceStage();
+  startOcrTimer(`Extracting ${file.name} with Gemini`);
+  setExtractionVisualState(true);
+  showToast("ok", `Extracting ${file.name}...`);
+
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    const data = await fetchJSON("/api/stock/extract-invoice", { method: "POST", body: fd });
+
+    stagedInvoice.invoiceNumber = data.invoice_number || stagedInvoice.invoiceNumber || "";
+    stagedInvoice.matchedSupplierId = data.matched_supplier_id ?? null;
+    stagedInvoice.rows = (data.items || []).map((item) => ({
+      raw_name: item.raw_name || "",
+      medicine_id: item.matched_medicine_id ?? "",
+      medicine_name: item.matched_medicine_id ? "" : (item.raw_name || ""),
+      batch_number: item.batch_number || "",
+      quantity: item.quantity ?? 1,
+      unit_cost: item.unit_cost ?? 0,
+      expiry_date: item.expiry_date || "",
+    }));
+
+    const elapsed = ((Date.now() - ocrStartedAt) / 1000).toFixed(1);
+    renderInvoiceStage();
+    setOcrStatus(`✓ Extracted ${stagedInvoice.rows.length} item(s) in ${elapsed}s. Fill batch & future expiry below.`, false);
+    renderReceipt(
+      `Extracted ${stagedInvoice.rows.length} item(s) from ${file.name}.`,
+      ["Verify medicines, batch numbers, and future expiry dates before posting."],
+      data
+    );
+    showToast("ok", `Extracted ${stagedInvoice.rows.length} invoice items.`);
+  } catch (err) {
+    const elapsed = ocrStartedAt ? ((Date.now() - ocrStartedAt) / 1000).toFixed(1) : "0.0";
+    setOcrStatus(`✕ Extraction failed after ${elapsed}s: ${err.message}`, false);
+    renderReceipt("Invoice extraction failed.", [err.message], err.message);
+    showToast("err", err.message);
+  } finally {
+    stopOcrTimer();
+    setExtractionVisualState(false);
+    stagedInvoice.extracting = false;
+    renderInvoiceStage();
+  }
+});
+
+$("commitBulkStockBtn")?.addEventListener("click", async () => {
+  const today = todayIsoDate();
+  const rows = [];
+
+  for (let i = 0; i < stagedInvoice.rows.length; i++) {
+    const r = stagedInvoice.rows[i];
+    const medId = r.medicine_id ? Number(r.medicine_id) : null;
+    const newMedName = String(r.medicine_name ?? (!medId ? r.raw_name : "") ?? "").trim();
+    const batchNumber = String(r.batch_number || "").trim();
+    const quantity = Number(r.quantity);
+    const unitCost = Number(r.unit_cost ?? 0);
+    const expiryDate = String(r.expiry_date || "").trim();
+
+    if (!medId && !newMedName) {
+      return showToast("err", `Row ${i + 1}: Choose an existing medicine or enter a new medicine name.`);
+    }
+    if (!batchNumber) return showToast("err", `Row ${i + 1}: Enter a batch number.`);
+    if (!Number.isFinite(quantity) || quantity <= 0) return showToast("err", `Row ${i + 1}: Quantity must be > 0.`);
+    if (!expiryDate || expiryDate <= today) return showToast("err", `Row ${i + 1}: Expiry date must be in the future.`);
+
+    rows.push({
+      medicine_id: medId,
+      medicine_name: medId ? null : newMedName,
+      batch_number: batchNumber,
+      expiry_date: expiryDate,
+      quantity,
+      unit_cost: Number.isFinite(unitCost) && unitCost >= 0 ? unitCost : 0,
+      supplier_id: stagedInvoice.matchedSupplierId,
+    });
+  }
+
+  if (!rows.length) {
+    showToast("err", "Add at least one row to post.");
+    return;
+  }
+
+  stagedInvoice.submitting = true;
+  renderInvoiceStage();
+  startOcrTimer("Posting bulk stock-in");
+
+  try {
+    const invNo = (stagedInvoice.invoiceNumber || "").trim() || null;
+    const data = await postJSON("/api/stock/in-bulk", { invoice_number: invNo, rows });
+    const elapsed = ((Date.now() - ocrStartedAt) / 1000).toFixed(1);
+    setOcrStatus(`✓ Posted ${data.posted_items ?? rows.length} row(s) in ${elapsed}s.`, false);
+    renderReceipt(
+      `Committed ${data.posted_items ?? rows.length} invoice row(s) atomically.`,
+      [invNo ? `Invoice: ${invNo}` : "Bulk stock-in"],
+      data
+    );
+    showToast("ok", `Posted ${data.posted_items ?? rows.length} invoice item(s).`);
+
+    stagedInvoice.invoiceNumber = "";
+    stagedInvoice.matchedSupplierId = null;
+    stagedInvoice.rows = [];
+    if ($("invoiceFileInput")) $("invoiceFileInput").value = "";
+    renderInvoiceStage();
+    await syncWorkspace();
+  } catch (err) {
+    setOcrStatus(`✕ Bulk stock-in failed: ${err.message}`, false);
+    renderReceipt("Bulk stock-in failed.", [err.message], err.message);
+    showToast("err", err.message);
+  } finally {
+    stopOcrTimer();
+    stagedInvoice.submitting = false;
+    renderInvoiceStage();
+  }
+});
+
 $("batchSearch").addEventListener("input", (e) => { state.batchFilter = e.target.value; renderBatches(); });
 $("toggleRawBtn").addEventListener("click", () => {
   const hidden = $("result").classList.toggle("hidden");
@@ -311,4 +644,5 @@ $("toggleRawBtn").addEventListener("click", () => {
 $("refreshBtn").addEventListener("click", syncWorkspace);
 
 $("todayLabel").textContent = fmtDate();
+renderInvoiceStage();
 syncWorkspace();

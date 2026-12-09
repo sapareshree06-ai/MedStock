@@ -10,7 +10,7 @@ from app.database import Base
 from app.models import Batch, Medicine, StockMovement
 from app.routers.medicines import create_batch as create_batch_endpoint
 from app.routers.stock import fefo_preview, stock_in, stock_out
-from app.schemas import BatchCreate, StockIn, StockOut
+from RyanMedicals_V1.backend.app.schema.schemas import BatchCreate, StockIn, StockOut
 
 
 @pytest.fixture
